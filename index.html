@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Respiratory Rate Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ───────── Header ───────── -->
+  <header id="connection-bar">
+    <div class="logo">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+      </svg>
+      <span>Respiratory Rate <strong>Monitor</strong></span>
+    </div>
+    <form id="connect-form">
+      <input type="text" id="channel-id" value="3600563" placeholder="ThingSpeak Channel ID" required />
+      <input type="text" id="api-key" value="06B5BZ440X6FSRWV" placeholder="Read API Key (if private)" />
+      <select id="num-results">
+        <option value="60">Last 60</option>
+        <option value="100" selected>Last 100</option>
+        <option value="500">Last 500</option>
+        <option value="1000">Last 1000</option>
+      </select>
+      <button type="submit" id="connect-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        Connect
+      </button>
+    </form>
+    <div id="status-pill" class="pill disconnected">Disconnected</div>
+  </header>
+
+  <!-- ───────── Hero: Live Readings ───────── -->
+  <section id="hero-section" class="hidden">
+    <div class="hero-grid">
+      <!-- Respiration Rate Card -->
+      <div class="hero-card rr-card" id="rr-card">
+        <div class="hero-icon">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+          </svg>
+        </div>
+        <div class="hero-label">Respiration Rate</div>
+        <div class="hero-value" id="rr-value">—</div>
+        <div class="hero-unit">breaths / min</div>
+        <div class="rr-arc-wrap">
+          <svg viewBox="0 0 200 110" class="rr-arc">
+            <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#2d3348" stroke-width="12" stroke-linecap="round"/>
+            <path d="M20 100 A80 80 0 0 1 180 100" fill="none" id="rr-arc-fill" stroke-width="12" stroke-linecap="round"
+                  stroke="#6c5ce7" stroke-dasharray="251.3" stroke-dashoffset="251.3"/>
+            <!-- Zone labels -->
+            <text x="18" y="108" class="arc-label">0</text>
+            <text x="90" y="22"  class="arc-label">25</text>
+            <text x="175" y="108" class="arc-label">50</text>
+          </svg>
+        </div>
+        <div class="hero-updated" id="rr-ago">—</div>
+      </div>
+
+      <!-- Respiratory Status Card -->
+      <div class="hero-card status-card" id="status-card">
+        <div class="hero-icon status-icon" id="status-icon">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M9 12l2 2 4-4"/>
+            <circle cx="12" cy="12" r="10"/>
+          </svg>
+        </div>
+        <div class="hero-label">Respiratory Status</div>
+        <div class="hero-value status-text" id="status-value">—</div>
+        <div class="hero-unit" id="status-desc">Waiting for data…</div>
+        <div class="zone-legend">
+          <span class="zone zone-low">&#9679; Low (&lt;12)</span>
+          <span class="zone zone-normal">&#9679; Normal (12–20)</span>
+          <span class="zone zone-high">&#9679; Elevated (21–25)</span>
+          <span class="zone zone-danger">&#9679; High (&gt;25)</span>
+        </div>
+        <div class="hero-updated" id="status-ago">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── Stats Row ───────── -->
+  <section id="stats-section" class="hidden">
+    <div class="stats-row">
+      <div class="stat-box"><span class="stat-label">Average</span><span class="stat-val" id="st-avg">—</span></div>
+      <div class="stat-box"><span class="stat-label">Min</span><span class="stat-val" id="st-min">—</span></div>
+      <div class="stat-box"><span class="stat-label">Max</span><span class="stat-val" id="st-max">—</span></div>
+      <div class="stat-box"><span class="stat-label">Std Dev</span><span class="stat-val" id="st-std">—</span></div>
+      <div class="stat-box"><span class="stat-label">Total Readings</span><span class="stat-val" id="st-count">—</span></div>
+      <div class="stat-box"><span class="stat-label">Normal %</span><span class="stat-val" id="st-normal">—</span></div>
+    </div>
+  </section>
+
+  <!-- ───────── Charts ───────── -->
+  <section id="charts-section" class="hidden">
+    <h3 class="section-title">📈 Trend History</h3>
+    <div id="charts-grid">
+      <div class="chart-card chart-wide fade-up">
+        <h4>Respiration Rate Over Time</h4>
+        <canvas id="chart-rr"></canvas>
+      </div>
+      <div class="chart-card fade-up">
+        <h4>Respiratory Status Over Time</h4>
+        <canvas id="chart-status"></canvas>
+      </div>
+      <div class="chart-card fade-up">
+        <h4>Rate Distribution</h4>
+        <canvas id="chart-distribution"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── Data Table ───────── -->
+  <section id="table-section" class="hidden">
+    <h3 class="section-title">
+      🗂️ Recent Entries
+      <button id="export-csv-btn" class="btn-sm">⬇ Export CSV</button>
+    </h3>
+    <div class="table-wrap">
+      <table id="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Timestamp</th>
+            <th>Respiration Rate (bpm)</th>
+            <th>Status</th>
+            <th>Zone</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ───────── Footer ───────── -->
+  <footer>
+    <p>Auto-refreshes every <strong>15 s</strong> &middot; Data via <a href="https://thingspeak.com" target="_blank">ThingSpeak API</a></p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
